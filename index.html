@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>簡単ポーカー（完成版）</title>
+<style>
+:root {
+  --bg:#0b1020;
+  --card:#ffffff;
+  --accent:#ffcc00;
+}
+html, body {
+  height:100%;
+  margin:0;
+  overflow:hidden;
+  font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif;
+  background: linear-gradient(180deg,#091226 0%, #071225 100%);
+  color:#e6eef8;
+}
+.app {
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  max-width:960px;
+  margin:auto;
+  padding:12px;
+  box-sizing:border-box;
+}
+h1 { margin:0 0 8px; font-size:18px; text-align:center; }
+.controls { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; align-items:center; justify-content:center; }
+button {
+  background:#152033;
+  border:1px solid rgba(255,255,255,0.06);
+  color:var(--card);
+  padding:8px 12px;
+  border-radius:8px;
+  cursor:pointer;
+  font-size:14px;
+  transition: transform 0.1s;
+}
+button:active { transform: scale(0.95); }
+button.secondary { background:transparent; border:1px dashed rgba(255,255,255,0.06); }
+.board { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:12px; overflow:hidden; }
+.panel {
+  background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+  padding:8px;
+  border-radius:10px;
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  align-items:center;
+}
+.dealer-character {
+  position:absolute;
+  top:0px;
+  right:5px;
+  width: clamp(120px, 15vw, 180px);
+  margin-bottom:12px;
+  opacity:0.9;
+  transition: all 0.3s;
+}
+.hand {
+  display:flex;
+  gap:6px;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  margin-top: calc(clamp(90px, 11vw, 130px) + 10px); /* カードを上げる */
+}
+.card {
+  width: clamp(60px, 10vw, 72px);
+  height: clamp(85px, 14vw, 100px);
+  border-radius:8px;
+  background:white;
+  color:#111;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding:4px;
+  box-shadow:0 3px 6px rgba(2,6,23,0.4);
+  user-select:none;
+  cursor:pointer;
+  position:relative;
+  transition: transform 0.3s;
+}
+.card.suit-red { color:#bb0a1e; }
+.card.suit-black { color:#092133; }
+.card .rank { font-weight:700; font-size:14px; }
+.card .suit { font-size:16px; }
+.card .hold-badge {
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  bottom:-10px;
+  background:var(--accent);
+  color:#001;
+  padding:2px 6px;
+  border-radius:8px;
+  font-weight:700;
+  font-size:11px;
+  display:none;
+}
+.card.held { outline:3px solid rgba(255,204,0,0.18); transform:translateY(-10px); }
+.card.held .hold-badge { display:block; }
+.hand-rank { font-size:clamp(16px,3vw,18px); font-weight:700; color:#ffda44; margin-top:6px; }
+#resultBox {
+  margin:6px 0;
+  padding:6px;
+  border-radius:8px;
+  background:rgba(255,204,0,0.1);
+  border:1px solid var(--accent);
+  font-size:clamp(18px,4vw,20px);
+  font-weight:700;
+  text-align:center;
+  color:#ffda44;
+  transition: all 0.5s;
+}
+#scoreBoard {
+  font-size:14px;
+  color:#8da6c8;
+  text-align:center;
+  margin-top:6px;
+}
+footer { margin-top:6px; color:#8da6c8; font-size:11px; text-align:center; }
+.controls button { display:inline-block; }
+@media (max-width:600px) { .board { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🍀 簡単ポーカー</h1>
+  <div class="controls">
+    <button id="dealBtn">Deal（配る）</button>
+    <button id="drawBtn" class="secondary">Draw（引き直し）</button>
+    <button id="resetBtn" class="secondary">Reset（リセット）</button>
+  </div>
+  <div class="board">
+    <div class="panel">
+      <h3>あなたの手</h3>
+      <div class="hand-rank" id="playerRank"></div>
+      <div class="hand" id="playerHand"></div>
+    </div>
+    <div class="panel">
+      <h3>ディーラーの手</h3>
+      <div class="hand-rank" id="dealerRank"></div>
+      <img src="dealer.png" alt="ディーラーキャラ" class="dealer-character">
+      <div class="hand" id="dealerHand"></div>
+    </div>
+  </div>
+  <div id="resultBox">Dealボタンを押してください。</div>
+  <div id="scoreBoard">あなた: 0 | ディーラー: 0</div>
+  <footer>※ このゲームは教育目的の簡易実装です。</footer>
+</div>
+<script>
+let deck, playerHand, dealerHand;
+let score={player:0,dealer:0};
+function createDeck(){ const suits=['♠','♥','♦','♣']; const deck=[]; for(let s=0;s<4;s++) for(let v=2;v<=14;v++) deck.push({suit:suits[s],value:v}); return deck.sort(()=>Math.random()-0.5); }
+function rankToStr(v){ if(v===11) return 'J'; if(v===12) return 'Q'; if(v===13) return 'K'; if(v===14) return 'A'; return v; }
+function evaluateHand(cards){ const values=cards.map(c=>c.value).sort((a,b)=>a-b); const suits=cards.map(c=>c.suit); const counts={}; values.forEach(v=>counts[v]=(counts[v]||0)+1); const countVals=Object.values(counts).sort((a,b)=>b-a); const isFlush=suits.every(s=>s===suits[0]); const isStraight=values.every((v,i,arr)=> i===0 || v===arr[i-1]+1); if(isStraight && isFlush) return "ストレートフラッシュ"; if(countVals[0]===4) return "フォーカード"; if(countVals[0]===3 && countVals[1]===2) return "フルハウス"; if(isFlush) return "フラッシュ"; if(isStraight) return "ストレート"; if(countVals[0]===3) return "スリーカード"; if(countVals[0]===2 && countVals[1]===2) return "ツーペア"; if(countVals[0]===2) return "ワンペア"; return "ハイカード"; }
+function renderHand(hand,elementId){ const el=document.getElementById(elementId); el.innerHTML=""; hand.forEach(card=>{ const div=document.createElement("div"); div.className="card "+(card.suit==='♥'||card.suit==='♦'?'suit-red':'suit-black'); div.innerHTML=`<div class="rank">${rankToStr(card.value)}</div><div class="suit">${card.suit}</div><div class="hold-badge">HOLD</div>`; div.onclick=()=>{ card.held=!card.held; div.classList.toggle("held",card.held); }; if(card.held) div.classList.add("held"); el.appendChild(div); }); }
+function handStrength(rank){ const order=["ハイカード","ワンペア","ツーペア","スリーカード","ストレート","フラッシュ","フルハウス","フォーカード","ストレートフラッシュ"]; return order.indexOf(rank); }
+function updateScore(){ document.getElementById("scoreBoard").textContent=`あなた: ${score.player} | ディーラー: ${score.dealer}`; }
+function deal(){ deck=createDeck(); playerHand=deck.splice(0,5); dealerHand=deck.splice(0,5);
+  // ディーラーの役に関係するカードのみホールド
+  const dealerRank=evaluateHand(dealerHand);
+  dealerHand.forEach(c=>c.held=false);
+  if(["ワンペア","ツーペア","スリーカード","フルハウス","フォーカード"].includes(dealerRank)){
+    const counts={}; dealerHand.forEach(v=>counts[v.value]=(counts[v.value]||0)+1);
+    const targetVals=Object.keys(counts).filter(k=>counts[k]>1).map(Number);
+    dealerHand.forEach(c=>{ if(targetVals.includes(c.value)) c.held=true; });
+  } else if(dealerRank==="フラッシュ"){
+    const flushSuit=dealerHand[0].suit;
+    dealerHand.forEach(c=>{ if(c.suit===flushSuit) c.held=true; });
+  } else if(["ストレート","ストレートフラッシュ"].includes(dealerRank)){
+    dealerHand.forEach(c=>c.held=true);
+  }
+  renderHand(playerHand,"playerHand"); renderHand(dealerHand,"dealerHand");
+  document.getElementById("playerRank").textContent="";
+  document.getElementById("dealerRank").textContent="";
+  document.getElementById("resultBox").textContent="HoldしてDrawボタンを押してください";
+  document.getElementById("dealBtn").style.display="none";
+  document.getElementById("drawBtn").style.display="inline-block";
+}
+function draw(){ playerHand=playerHand.map(c=>c.held?c:deck.pop()); dealerHand=dealerHand.map(c=>c.held?c:deck.pop()); renderHand(playerHand,"playerHand"); renderHand(dealerHand,"dealerHand"); const playerRank=evaluateHand(playerHand); const dealerRank=evaluateHand(dealerHand); document.getElementById("playerRank").textContent=playerRank; document.getElementById("dealerRank").textContent=dealerRank; let result=""; if(handStrength(playerRank)>handStrength(dealerRank)){ result="あなたの勝ち！"; score.player++; } else if(handStrength(playerRank)<handStrength(dealerRank)){ result="ディーラーの勝ち！"; score.dealer++; } else result="引き分け"; document.getElementById("resultBox").textContent=result; updateScore(); document.getElementById("dealBtn").style.display="inline-block"; document.getElementById("drawBtn").style.display="none"; }
+function resetGame(){ document.getElementById("resultBox").textContent="Dealボタンを押してください。"; document.getElementById("playerHand").innerHTML=""; document.getElementById("dealerHand").innerHTML=""; document.getElementById("playerRank").textContent=""; document.getElementById("dealerRank").textContent=""; score={player:0,dealer:0}; updateScore(); document.getElementById("dealBtn").style.display="inline-block"; document.getElementById("drawBtn").style.display="none"; }
+document.getElementById("dealBtn").onclick=deal;
+document.getElementById("drawBtn").onclick=draw;
+document.getElementById("resetBtn").onclick=resetGame;
+</script>
+</body>
+</html>
